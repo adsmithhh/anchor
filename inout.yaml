@@ -1,0 +1,118 @@
+# Create a reproducible scaffold for a persistent continuum state file: inout.yaml
+import yaml, hashlib, json, time, os, numpy as np
+
+now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+def sha256_str(s: str) -> str:
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+# Deterministic RNG scheme: one global stream + per-entity substreams with counters
+rng_plan = {
+    "algorithm": "numpy.PCG64",
+    "global_seed": 424242,
+    "streams": {
+        "global": {"seed": 424242, "counter": 0},
+        # per-entity stream seeds can be derived as sha256(name) % 2**32
+    }
+}
+
+# Minimal operator registry for lambda-like behavior
+operator_registry = [
+    {"id": "emotion.mix.v1", "module": "emotion_ops", "func": "mix_basic", "params_schema": {"alpha": "float"}},
+    {"id": "economy.price.v1", "module": "econ_ops", "func": "price_update", "params_schema": {"k_demand": "float","k_supply":"float"}},
+]
+
+doc = {
+    "meta": {
+        "schema_version": "1.0.0",
+        "created_utc": now_iso,
+        "sim_name": "AutonomousRPG",
+        "code_provenance": {
+            "commit_hash": "UNKNOWN",
+            "init_config_hash": "UNKNOWN",
+        },
+        "notes": "Continuum state. Load this first; fall back to init_config only if this file is absent."
+    },
+    "provenance": {
+        "hashes": {
+            "model_params": "UNKNOWN",
+            "matrix": "UNKNOWN"
+        }
+    },
+    "rng": rng_plan,
+    "operator_registry": operator_registry,
+    "boot_priority": ["resume_from_this_file", "latest_checkpoint", "init_config"],
+    "checkpoint": {
+        "last_saved_utc": now_iso,
+        "tick_index": 0,
+        "day_index": 0,
+        "event_log_offset": 0,
+        "files": []
+    },
+    "environment": {
+        "psi_field": 0.0,
+        "symbolic_weather": 0.0,
+        "social_modulators": {
+            "task_requests": 2,
+            "gossip_intensity": 0.1,
+            "market_price": 0.7
+        }
+    },
+    "economy": {
+        "supply": {"bread": 10000, "grain": 10000},
+        "demand": {"bread": 0, "grain": 0},
+        "prices": {"bread": 1.0, "grain": 0.8},
+        "trade_volume": {"bread": 0, "grain": 0},
+        "total_trade_value": 0.0,
+        "transactions_processed": 0
+    },
+    "emotion_matrix": {
+        "names": ["joy","trust","fear","surprise","sadness","disgust","anger","anticipation"],
+        "weights": [[1,0,0,0,0,0,0,0],
+                    [0,1,0,0,0,0,0,0],
+                    [0,0,1,0,0,0,0,0],
+                    [0,0,0,1,0,0,0,0],
+                    [0,0,0,0,1,0,0,0],
+                    [0,0,0,0,0,1,0,0],
+                    [0,0,0,0,0,0,1,0],
+                    [0,0,0,0,0,0,0,1]],
+        "operator_id": "emotion.mix.v1",
+        "params": {"alpha": 0.5}
+    },
+    "npc_states": [
+        {
+            "id": "npc_0001",
+            "seed": int(sha256_str("npc_0001")[:8], 16) % (2**32),
+            "rng_counter": 0,
+            "resources": {"food": 10, "money": 50},
+            "mood": {"avg_mood": 0.0, "avg_stress": 0.0},
+            "reputation": 0.0,
+            "location": "square",
+            "flags": {"is_alive": True}
+        },
+        {
+            "id": "npc_0002",
+            "seed": int(sha256_str("npc_0002")[:8], 16) % (2**32),
+            "rng_counter": 0,
+            "resources": {"food": 10, "money": 50},
+            "mood": {"avg_mood": 0.0, "avg_stress": 0.0},
+            "reputation": 0.0,
+            "location": "market",
+            "flags": {"is_alive": True}
+        }
+    ],
+    "anchors": {
+        "primary": ["e != e"],
+        "rules": {"zero_equals_one": False}
+    },
+    "journal": [
+        # append-only log entries; keep brief to avoid bloat
+        {"t": now_iso, "event": "BOOTSTRAP", "info": "Initialized continuum state."}
+    ]
+}
+
+path = "/mnt/data/inout.yaml"
+with open(path, "w", encoding="utf-8") as f:
+    yaml.safe_dump(doc, f, sort_keys=False, allow_unicode=True)
+
+path
